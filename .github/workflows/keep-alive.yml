@@ -2,32 +2,46 @@ name: Keep Baseerah AI Awake
 
 on:
   schedule:
-    - cron: '0 4,16 * * *'
+    - cron: '0 */6 * * *'
   workflow_dispatch:
 
 jobs:
   keep-awake:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Playwright
+        run: |
+          pip install playwright
+          playwright install chromium
+
       - name: Wake up Streamlit App
         run: |
-          npm init -y
-          npm install playwright
-          npx playwright install --with-deps chromium
-          node << 'EOF'
-          const { chromium } = require('playwright');
-          (async () => {
-            const browser = await chromium.launch();
-            const page = await browser.newPage();
-            await page.goto('baseerah-ai.streamlit.app', {
-              waitUntil: 'networkidle',
-              timeout: 60000
-            });
-            const wakeBtn = page.locator('button:has-text("Yes, get this app back up")');
-            if (await wakeBtn.count() > 0) {
-              await wakeBtn.click();
-              await page.waitForTimeout(15000);
-            }
-            await browser.close();
-          })();
+          python - << 'EOF'
+          from playwright.sync_api import sync_playwright
+
+          URL = "baseerah-ai.streamlit.app"
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+              page.wait_for_timeout(10000)
+
+              clicked = False
+              for frame in page.frames:
+                  btn = frame.get_by_role("button", name="get this app back up")
+                  if btn.count() > 0 and btn.first.is_visible():
+                      btn.first.click()
+                      print("App was sleeping -> Clicked wake up button!")
+                      page.wait_for_timeout(15000)
+                      clicked = True
+                      break
+
+              if not clicked:
+                  print("App is already awake!")
+              browser.close()
           EOF
